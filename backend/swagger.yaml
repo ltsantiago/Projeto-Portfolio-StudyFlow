@@ -1,0 +1,657 @@
+openapi: 3.0.3
+info:
+  title: StudyFlow API
+  version: 1.0.0
+  description: |
+    API REST para gestão de matérias, sessões de estudo, metas semanais, ofensiva (streak),
+    XP e revisão espaçada. Banco SQLite em memória com seed automático.
+
+    Todas as respostas de sucesso usam o envelope `{ "data": ... }`. Erros usam
+    `{ "error": { "code", "message", "details" } }`.
+
+    **Usuários de teste (senha `Senha123!`):** `ana@exemplo.com`, `bruno@exemplo.com`, `carla@exemplo.com`.
+  contact:
+    name: StudyFlow Team
+servers:
+  - url: http://localhost:4000
+    description: Ambiente local
+tags:
+  - name: Health
+  - name: Auth
+  - name: Subjects
+  - name: Sessions
+  - name: Reviews
+  - name: Dashboard
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Verificação de saúde da API
+      responses:
+        '200':
+          description: API disponível
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  database: { type: string, example: sqlite-memory }
+                  seeded: { type: boolean }
+                  timestamp: { type: string, format: date-time }
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Cadastrar usuário
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterInput' }
+      responses:
+        '201':
+          description: Usuário criado e token JWT gerado
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AuthResult' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Autenticar usuário
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginInput' }
+      responses:
+        '200':
+          description: Login realizado
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AuthResult' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Dados do usuário autenticado
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Usuário atual
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/User' }
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /api/subjects:
+    get:
+      tags: [Subjects]
+      summary: Listar matérias do usuário (com progresso da semana atual)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Lista de matérias
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Subject' }
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+    post:
+      tags: [Subjects]
+      summary: Criar matéria
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubjectInput' }
+      responses:
+        '201':
+          description: Matéria criada
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Subject' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /api/subjects/{id}:
+    parameters: [{ $ref: '#/components/parameters/ResourceId' }]
+    get:
+      tags: [Subjects]
+      summary: Buscar matéria por ID
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Matéria encontrada
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Subject' }
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    put:
+      tags: [Subjects]
+      summary: Atualizar matéria
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubjectInput' }
+      responses:
+        '200':
+          description: Matéria atualizada
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Subject' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    delete:
+      tags: [Subjects]
+      summary: Excluir matéria (e suas sessões/revisões)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: Matéria excluída (sem corpo)
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+  /api/sessions:
+    get:
+      tags: [Sessions]
+      summary: Listar sessões com filtros opcionais
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: subjectId
+          in: query
+          schema: { type: string, format: uuid }
+          description: Filtra por matéria
+        - name: type
+          in: query
+          schema: { type: string, enum: [teoria, exercicios, revisao] }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+          description: Data inicial (YYYY-MM-DD, inclusiva)
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+          description: Data final (YYYY-MM-DD, inclusiva)
+      responses:
+        '200':
+          description: Lista de sessões (mais recentes primeiro)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Session' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+    post:
+      tags: [Sessions]
+      summary: Registrar sessão de estudo (concede XP e agenda revisão)
+      description: |
+        Regras: duração entre 1 e 720 minutos; total diário até 720 minutos; sem datas futuras;
+        sem sobreposição de horários quando `startTime` é informado; 10 XP por minuto, com
+        bônus de +50% quando a ofensiva é de pelo menos 5 dias. Sessões `teoria` geram
+        revisão espaçada exatamente 7 dias após a data da sessão.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionInput' }
+      responses:
+        '201':
+          description: Sessão registrada
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/SessionResult' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/BusinessRuleError'
+  /api/sessions/{id}:
+    parameters: [{ $ref: '#/components/parameters/ResourceId' }]
+    get:
+      tags: [Sessions]
+      summary: Buscar sessão por ID
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Sessão encontrada
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Session' }
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    put:
+      tags: [Sessions]
+      summary: Atualizar sessão (recalcula XP e revisões)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionInput' }
+      responses:
+        '200':
+          description: Sessão atualizada
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/SessionUpdateResult' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/BusinessRuleError'
+    delete:
+      tags: [Sessions]
+      summary: Excluir sessão (estorna XP e remove revisão associada)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: Sessão excluída
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+  /api/reviews:
+    get:
+      tags: [Reviews]
+      summary: Listar revisões espaçadas
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, completed, all], default: pending }
+        - name: subjectId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Lista de revisões
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Review' }
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+  /api/reviews/{id}/complete:
+    parameters: [{ $ref: '#/components/parameters/ResourceId' }]
+    patch:
+      tags: [Reviews]
+      summary: Marcar revisão como concluída
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Revisão concluída
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Review' }
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+  /api/dashboard:
+    get:
+      tags: [Dashboard]
+      summary: Resumo analítico do usuário autenticado
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: [week, month], default: week }
+        - name: subjectId
+          in: query
+          schema: { type: string, format: uuid }
+          description: Filtra o resumo por matéria
+      responses:
+        '200':
+          description: Resumo com horas, meta semanal, streak, XP e histórico diário
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Dashboard' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    ValidationError:
+      description: Payload inválido (400)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: durationMinutes deve ser um inteiro entre 1 e 720.
+              details: { field: durationMinutes }
+    UnauthorizedError:
+      description: Token ausente, inválido ou expirado (401)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error:
+              code: UNAUTHORIZED
+              message: Token inválido ou expirado.
+              details: null
+    NotFoundError:
+      description: Recurso não encontrado ou não pertence ao usuário (404)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error:
+              code: NOT_FOUND
+              message: Matéria não encontrada
+              details: null
+    ConflictError:
+      description: Conflito de estado (409)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error:
+              code: CONFLICT
+              message: A sessão se sobrepõe a outra sessão registrada no mesmo dia.
+              details: { conflictingSessions: [] }
+    BusinessRuleError:
+      description: Violação de regra de negócio (422)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            error:
+              code: BUSINESS_RULE
+              message: Não é permitido registrar sessões com data futura.
+              details: { date: '2030-01-01', today: '2026-11-26' }
+    InternalError:
+      description: Erro interno não tratado (500)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    SuccessEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data: {}
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, BUSINESS_RULE, INTERNAL_ERROR]
+            message: { type: string }
+            details:
+              nullable: true
+              oneOf:
+                - type: object
+                - type: array
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Carla Avançada }
+        email: { type: string, format: email }
+        xp: { type: integer, example: 5550 }
+        level: { type: integer, example: 12 }
+        createdAt: { type: string, format: date-time }
+    RegisterInput:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80, example: Ana Iniciante }
+        email: { type: string, format: email, example: ana@exemplo.com }
+        password: { type: string, minLength: 8, maxLength: 72, example: Senha123! }
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    AuthResult:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        token: { type: string, description: JWT válido por 7 dias }
+    SubjectInput:
+      type: object
+      required: [name, color, weeklyGoalMinutes]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80, example: Algoritmos }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$', example: '#3B82F6' }
+        weeklyGoalMinutes: { type: integer, minimum: 1, maximum: 10080, example: 420 }
+    Subject:
+      allOf:
+        - $ref: '#/components/schemas/SubjectInput'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            userId: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+            minutesInPeriod: { type: integer, description: Minutos estudados na semana atual }
+            sessionsInPeriod: { type: integer }
+            weeklyProgressPercent: { type: integer, minimum: 0, maximum: 100 }
+    SessionInput:
+      type: object
+      required: [subjectId, date, durationMinutes, topic, type]
+      properties:
+        subjectId: { type: string, format: uuid }
+        date: { type: string, format: date, example: '2026-11-26', description: YYYY-MM-DD, nunca futuro }
+        durationMinutes: { type: integer, minimum: 1, maximum: 720 }
+        topic: { type: string, minLength: 2, maxLength: 120, example: Árvores binárias }
+        type: { type: string, enum: [teoria, exercicios, revisao] }
+        startTime:
+          type: string
+          nullable: true
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+          example: '19:00'
+          description: Opcional; usado para detectar sobreposição de sessões
+    Session:
+      allOf:
+        - $ref: '#/components/schemas/SessionInput'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            userId: { type: string, format: uuid }
+            subjectName: { type: string }
+            subjectColor: { type: string }
+            xpEarned: { type: integer, example: 1350 }
+            bonusApplied: { type: boolean, example: true }
+            createdAt: { type: string, format: date-time }
+    Review:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        subjectId: { type: string, format: uuid }
+        subjectName: { type: string }
+        subjectColor: { type: string }
+        sourceSessionId: { type: string, format: uuid }
+        topic: { type: string, example: Listas encadeadas }
+        dueDate: { type: string, format: date, example: '2026-11-26' }
+        status: { type: string, enum: [pending, completed] }
+        overdue: { type: boolean }
+        daysOverdue: { type: integer }
+        completedAt: { type: string, format: date-time, nullable: true }
+    SessionResult:
+      type: object
+      properties:
+        session: { $ref: '#/components/schemas/Session' }
+        xpEarned: { type: integer }
+        bonusApplied: { type: boolean }
+        review:
+          nullable: true
+          allOf: [{ $ref: '#/components/schemas/Review' }]
+    SessionUpdateResult:
+      type: object
+      properties:
+        session: { $ref: '#/components/schemas/Session' }
+        xpDelta: { type: integer }
+        bonusApplied: { type: boolean }
+        review:
+          nullable: true
+          allOf: [{ $ref: '#/components/schemas/Review' }]
+    Dashboard:
+      type: object
+      properties:
+        period: { type: string, enum: [week, month] }
+        range:
+          type: object
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+        totals:
+          type: object
+          properties:
+            minutes: { type: integer }
+            hours: { type: number, example: 7.5 }
+            sessionsCount: { type: integer }
+        goal:
+          type: object
+          properties:
+            weeklyGoalMinutes: { type: integer }
+            weeklyMinutes: { type: integer }
+            weeklyHours: { type: number }
+            weeklyProgressPercent: { type: integer, minimum: 0, maximum: 100 }
+        streak: { type: integer, description: Dias consecutivos com estudo (âncora hoje ou ontem) }
+        xp:
+          type: object
+          properties:
+            total: { type: integer }
+            level: { type: integer }
+            xpToNextLevel: { type: integer }
+        reviewsDue: { type: integer }
+        bySubject:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              color: { type: string }
+              minutes: { type: integer }
+              hours: { type: number }
+              sessionsCount: { type: integer }
+              weeklyGoalMinutes: { type: integer }
+              weeklyProgressPercent: { type: integer }
+        timeline:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              minutes: { type: integer }

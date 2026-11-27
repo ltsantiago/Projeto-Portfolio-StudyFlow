@@ -1,0 +1,30 @@
+{
+  "name": "studyflow-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API REST para gestão e acompanhamento de estudos",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "mocha --reporter spec --timeout 15000 \"tests/api/**/*.test.js\"",
+    "test:watch": "mocha --watch --reporter dot --timeout 15000 \"tests/api/**/*.test.js\""
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "swagger-ui-express": "^5.0.1",
+    "yamljs": "^0.3.0"
+  },
+  "devDependencies": {
+    "chai": "^4.5.0",
+    "mocha": "^11.1.0",
+    "supertest": "^7.0.0"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
