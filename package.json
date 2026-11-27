@@ -1,0 +1,13 @@
+{
+  "name": "studyflow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plataforma fullstack de gestão e acompanhamento de estudos",
+  "scripts": {
+    "dev:api": "npm --prefix backend run dev",
+    "dev:web": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "test:api": "npm --prefix backend test",
+    "test:e2e": "npm --prefix frontend run test:e2e"
+  }
+}
